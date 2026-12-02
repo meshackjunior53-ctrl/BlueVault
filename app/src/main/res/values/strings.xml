@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">BlueVault</string>
+    <string name="nav_overview">Overview</string>
+    <string name="nav_activity">Activity</string>
+    <string name="nav_insights">Insights</string>
+    <string name="nav_wallets">Wallets</string>
+    <string name="action_add_expense">Expense</string>
+    <string name="action_add_income">Income</string>
+    <string name="action_transfer">Transfer</string>
+    <string name="action_new_transaction">New entry</string>
+    <string name="total_net_balance">Total Net Balance</string>
+    <string name="monthly_income">Inflow</string>
+    <string name="monthly_expense">Outflow</string>
+    <string name="recent_activity">Recent Activity</string>
+    <string name="your_wallets">Wallets &amp; Accounts</string>
+    <string name="see_all">See all</string>
+    <string name="empty_transactions_title">No transactions yet</string>
+    <string name="empty_transactions_subtitle">Tap Expense, Income, or Transfer above to log your first entry and watch your cashflow update live.</string>
+    <string name="empty_budgets_title">No category budgets set</string>
+    <string name="empty_budgets_subtitle">Set monthly spending limits for groceries, dining, or transport to track progress in real time.</string>
+    <string name="toggle_balance_visibility">Toggle balance visibility</string>
+    <string name="cd_app_logo">BlueVault emblem</string>
+    <string name="cd_vault_bg">Blue-black vault card background</string>
+</resources>
