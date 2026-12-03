@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BudgetEntity::class,
         KenyanNumberEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 @TypeConverters(MoneyTypeConverters::class)
@@ -49,6 +49,17 @@ abstract class BlueVaultDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE transactions ADD COLUMN referenceCode TEXT NOT NULL DEFAULT ''"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_transactions_referenceCode ON transactions (referenceCode)"
+                )
+            }
+        }
+
         fun getInstance(context: Context): BlueVaultDatabase {
             return instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -56,7 +67,7 @@ abstract class BlueVaultDatabase : RoomDatabase() {
                     BlueVaultDatabase::class.java,
                     "bluevault_money.db",
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

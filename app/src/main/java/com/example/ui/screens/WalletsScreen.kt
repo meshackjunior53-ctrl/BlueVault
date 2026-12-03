@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CurrencyExchange
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -77,6 +78,7 @@ fun WalletsScreen(
     onToggleHideBalances: () -> Unit,
     onTogglePublicLedger: () -> Unit,
     onSharePublicSummary: () -> Unit,
+    onOpenMessageImport: () -> Unit,
     onResetAllData: () -> Unit,
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -234,6 +236,62 @@ fun WalletsScreen(
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(top = 6.dp),
             )
+        }
+
+        item(key = "auto_update_messages_row") {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(onClick = onOpenMessageImport)
+                    .testTag("wallets_auto_update_row"),
+                shape = RoundedCornerShape(18.dp),
+                color = MidnightSurface,
+                border = BorderStroke(1.dp, HairlineBlue),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(AbyssalNavy),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoMode,
+                            contentDescription = "Auto-update from messages",
+                            tint = IceCyan,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Auto-Update from Messages",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = if (state.autoUpdateFromMessages) {
+                                "M-Pesa, Airtel & bank alert listener ON · Tap to import SMS"
+                            } else {
+                                "Automatic message capture paused · Tap to configure"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SteelBlueText,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = SteelBlueText,
+                    )
+                }
+            }
         }
 
         item(key = "public_ledger_row") {

@@ -20,6 +20,7 @@ import com.example.data.TransactionType
 import com.example.data.UserPreferences
 import com.example.data.UserPreferencesRepository
 import com.example.util.MoneyFormatter
+import com.example.util.ParsedMessageTransaction
 import java.util.Calendar
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,6 +33,7 @@ import kotlinx.coroutines.launch
 enum class AppTab(val route: String) {
     OVERVIEW("overview"),
     ACTIVITY("activity"),
+    AI("ai"),
     INSIGHTS("insights"),
     WALLETS("wallets"),
 }
@@ -110,6 +112,9 @@ data class MoneyUiState(
     val currency: CurrencyOption = CurrencyOption.KES,
     val hideBalances: Boolean = false,
     val isPublicLedger: Boolean = true,
+    val autoUpdateFromMessages: Boolean = true,
+    val autoImportAccountId: Long? = null,
+    val existingReferenceCodes: Set<String> = emptySet(),
 )
 
 class MoneyViewModel(
@@ -128,7 +133,8 @@ class MoneyViewModel(
     private val settingsAndFilterFlow = combine(
         prefsRepository.preferencesFlow,
         filterState,
-    ) { prefs, filter -> prefs to filter }
+        repository.referenceCodesFlow,
+    ) { prefs, filter, refCodes -> Triple(prefs, filter, refCodes.toSet()) }
 
     val uiState: StateFlow<MoneyUiState> = combine(
         repository.accountsFlow,
@@ -136,8 +142,8 @@ class MoneyViewModel(
         repository.budgetsFlow,
         repository.kenyanNumbersFlow,
         settingsAndFilterFlow,
-    ) { accounts, transactions, budgets, kenyanNumbers, (prefs, filter) ->
-        buildUiState(accounts, transactions, budgets, kenyanNumbers, prefs, filter)
+    ) { accounts, transactions, budgets, kenyanNumbers, (prefs, filter, refCodes) ->
+        buildUiState(accounts, transactions, budgets, kenyanNumbers, prefs, filter, refCodes)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000L),
@@ -151,6 +157,7 @@ class MoneyViewModel(
         kenyanNumbers: List<KenyanNumberEntity>,
         prefs: UserPreferences,
         filter: FilterState,
+        refCodes: Set<String>,
     ): MoneyUiState {
         val accountMap = accounts.associateBy { it.id }
 
@@ -292,6 +299,9 @@ class MoneyViewModel(
             currency = prefs.currency,
             hideBalances = prefs.hideBalances,
             isPublicLedger = prefs.isPublicLedger,
+            autoUpdateFromMessages = prefs.autoUpdateFromMessages,
+            autoImportAccountId = prefs.autoImportAccountId,
+            existingReferenceCodes = refCodes,
         )
     }
 
@@ -393,6 +403,29 @@ class MoneyViewModel(
     fun setCurrency(currency: CurrencyOption) {
         viewModelScope.launch {
             prefsRepository.setCurrency(currency)
+        }
+    }
+
+    fun setAutoUpdateFromMessages(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepository.setAutoUpdateFromMessages(enabled)
+        }
+    }
+
+    fun setAutoImportAccountId(accountId: Long?) {
+        viewModelScope.launch {
+            prefsRepository.setAutoImportAccountId(accountId)
+        }
+    }
+
+    fun importParsedMessages(
+        items: List<ParsedMessageTransaction>,
+        targetAccountId: Long?,
+        onComplete: (Int) -> Unit = {},
+    ) {
+        viewModelScope.launch {
+            val inserted = repository.importParsedMessages(items, targetAccountId)
+            onComplete(inserted)
         }
     }
 

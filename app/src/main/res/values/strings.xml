@@ -4,6 +4,15 @@
     <string name="nav_activity">Activity</string>
     <string name="nav_insights">Insights</string>
     <string name="nav_wallets">Wallets</string>
+    <string name="nav_ai">AI</string>
+    <string name="ai_coach_title">BlueVault AI Coach</string>
+    <string name="ai_coach_subtitle">Powered by live KES ledger context</string>
+    <string name="ai_prompt_hint">Ask about KSh budgets, M-Pesa, savings...</string>
+    <string name="cd_ai_coach">BlueVault AI assistant</string>
+    <string name="cd_ai_clear">Clear conversation</string>
+    <string name="cd_ai_send">Send prompt</string>
+    <string name="message_listener_label">BlueVault Auto-Update</string>
+    <string name="action_import_message">Auto-Update</string>
     <string name="action_add_expense">Expense</string>
     <string name="action_add_income">Income</string>
     <string name="action_transfer">Transfer</string>

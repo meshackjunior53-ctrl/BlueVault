@@ -22,6 +22,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoMode
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,15 +32,24 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.data.AccountEntity
 import com.example.data.CurrencyOption
@@ -52,11 +63,16 @@ import com.example.ui.components.KenyanNumbersCard
 import com.example.ui.components.QuickActionRow
 import com.example.ui.components.TransactionRowCard
 import com.example.ui.components.VaultHeroCard
+import com.example.messages.MessageNotificationListenerService
 import com.example.ui.theme.AbyssalNavy
+import com.example.ui.theme.DeepCobaltContainer
+import com.example.ui.theme.DeepCyanContainer
 import com.example.ui.theme.DeepSlateBlue
 import com.example.ui.theme.ElectricCobalt
 import com.example.ui.theme.HairlineBlue
 import com.example.ui.theme.IceCyan
+import com.example.ui.theme.IncomeEmerald
+import com.example.ui.theme.IncomeEmeraldContainer
 import com.example.ui.theme.MidnightSurface
 import com.example.ui.theme.SteelBlueText
 import com.example.util.MoneyFormatter
@@ -73,6 +89,7 @@ fun OverviewScreen(
     onOpenAccountSheet: (AccountEntity?) -> Unit,
     onAccountClick: (Long) -> Unit,
     onEditKenyanNumber: (slotIndex: Int, existing: KenyanNumberEntity?) -> Unit,
+    onOpenMessageImport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -109,6 +126,13 @@ fun OverviewScreen(
             KenyanNumbersCard(
                 numbers = state.kenyanNumbers,
                 onSlotClick = onEditKenyanNumber,
+            )
+        }
+
+        item(key = "auto_update_messages_card") {
+            AutoUpdateMessagesCard(
+                autoUpdateEnabled = state.autoUpdateFromMessages,
+                onClick = onOpenMessageImport,
             )
         }
 
@@ -323,6 +347,110 @@ private fun CompactWalletCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AutoUpdateMessagesCard(
+    autoUpdateEnabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var listenerEnabled by remember {
+        mutableStateOf(MessageNotificationListenerService.isNotificationAccessEnabled(context))
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                listenerEnabled = MessageNotificationListenerService.isNotificationAccessEnabled(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val isLive = listenerEnabled && autoUpdateEnabled
+    val badgeText = when {
+        isLive -> "Live"
+        listenerEnabled -> "Paused"
+        else -> "Setup"
+    }
+    val badgeBg = if (isLive) IncomeEmeraldContainer else DeepCyanContainer
+    val badgeColor = if (isLive) IncomeEmerald else IceCyan
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .testTag("overview_auto_update_card"),
+        shape = RoundedCornerShape(20.dp),
+        color = MidnightSurface,
+        border = BorderStroke(
+            1.dp,
+            if (isLive) IncomeEmerald.copy(alpha = 0.4f) else HairlineBlue,
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(DeepCobaltContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoMode,
+                    contentDescription = "Auto-update from messages",
+                    tint = IceCyan,
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Auto-Update from Messages",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = if (isLive) {
+                        "Listening for M-Pesa, Airtel & bank alerts · Tap to paste SMS"
+                    } else {
+                        "Enable live alert capture or paste M-Pesa messages"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SteelBlueText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = badgeBg,
+            ) {
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = badgeColor,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = SteelBlueText,
+            )
         }
     }
 }

@@ -12,6 +12,9 @@ interface MoneyDao {
     @Query("SELECT * FROM accounts ORDER BY createdAt ASC, id ASC")
     fun observeAccounts(): Flow<List<AccountEntity>>
 
+    @Query("SELECT * FROM accounts ORDER BY createdAt ASC, id ASC")
+    suspend fun getAccountsOnce(): List<AccountEntity>
+
     @Query("SELECT COUNT(*) FROM accounts")
     suspend fun countAccounts(): Int
 
@@ -26,6 +29,12 @@ interface MoneyDao {
 
     @Query("SELECT * FROM transactions ORDER BY timestampMillis DESC, id DESC")
     fun observeTransactions(): Flow<List<TransactionEntity>>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE referenceCode = :referenceCode AND referenceCode != ''")
+    suspend fun countTransactionsByReference(referenceCode: String): Int
+
+    @Query("SELECT DISTINCT referenceCode FROM transactions WHERE referenceCode != ''")
+    fun observeReferenceCodes(): Flow<List<String>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTransaction(transaction: TransactionEntity): Long

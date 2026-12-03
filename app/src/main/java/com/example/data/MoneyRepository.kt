@@ -1,6 +1,7 @@
 package com.example.data
 
 import androidx.room.withTransaction
+import com.example.util.ParsedMessageTransaction
 import kotlinx.coroutines.flow.Flow
 
 class MoneyRepository(
@@ -11,18 +12,19 @@ class MoneyRepository(
     val transactionsFlow: Flow<List<TransactionEntity>> = dao.observeTransactions()
     val budgetsFlow: Flow<List<BudgetEntity>> = dao.observeBudgets()
     val kenyanNumbersFlow: Flow<List<KenyanNumberEntity>> = dao.observeKenyanNumbers()
+    val referenceCodesFlow: Flow<List<String>> = dao.observeReferenceCodes()
 
-    suspend fun ensureDefaultAccount() {
-        if (dao.countAccounts() == 0) {
-            dao.insertAccount(
-                AccountEntity(
-                    name = "Main Wallet",
-                    type = AccountType.CHECKING,
-                    initialBalanceCents = 0L,
-                    accentColorHex = 0xFF2F7BFF,
-                )
+    suspend fun ensureDefaultAccount(): Long {
+        val existing = dao.getAccountsOnce()
+        if (existing.isNotEmpty()) return existing.first().id
+        return dao.insertAccount(
+            AccountEntity(
+                name = "Main Wallet",
+                type = AccountType.CHECKING,
+                initialBalanceCents = 0L,
+                accentColorHex = 0xFF2F7BFF,
             )
-        }
+        )
     }
 
     suspend fun saveAccount(account: AccountEntity) {
@@ -56,6 +58,62 @@ class MoneyRepository(
         } else {
             dao.updateTransaction(transaction)
         }
+    }
+
+    suspend fun importParsedMessage(
+        parsed: ParsedMessageTransaction,
+        preferredAccountId: Long? = null,
+        timestampMillis: Long = System.currentTimeMillis(),
+    ): Boolean {
+        return database.withTransaction {
+            if (parsed.referenceCode.isNotBlank() &&
+                dao.countTransactionsByReference(parsed.referenceCode) > 0
+            ) {
+                return@withTransaction false
+            }
+
+            val accounts = dao.getAccountsOnce()
+            val resolvedAccountId = when {
+                preferredAccountId != null && accounts.any { it.id == preferredAccountId } ->
+                    preferredAccountId
+                else -> {
+                    val providerLower = parsed.providerHint.lowercase()
+                    accounts.firstOrNull {
+                        it.name.lowercase().contains(providerLower) ||
+                            (providerLower.contains("mpesa") && it.name.lowercase().contains("m-pesa"))
+                    }?.id ?: accounts.firstOrNull()?.id ?: ensureDefaultAccount()
+                }
+            }
+
+            dao.insertTransaction(
+                TransactionEntity(
+                    title = parsed.title,
+                    amountCents = parsed.amountCents,
+                    type = parsed.type,
+                    category = parsed.category,
+                    accountId = resolvedAccountId,
+                    targetAccountId = null,
+                    note = parsed.note,
+                    phoneNumber = parsed.phoneNumber,
+                    referenceCode = parsed.referenceCode,
+                    timestampMillis = timestampMillis,
+                )
+            )
+            true
+        }
+    }
+
+    suspend fun importParsedMessages(
+        items: List<ParsedMessageTransaction>,
+        preferredAccountId: Long? = null,
+    ): Int {
+        var inserted = 0
+        for (item in items) {
+            if (importParsedMessage(item, preferredAccountId)) {
+                inserted++
+            }
+        }
+        return inserted
     }
 
     suspend fun deleteTransaction(transactionId: Long) {

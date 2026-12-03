@@ -31,11 +31,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -51,12 +53,16 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +76,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ai.AiAssistantViewModel
+import com.example.ai.configureAppCheck
 import com.example.data.AccountEntity
 import com.example.data.BudgetEntity
 import com.example.data.KenyanNumberEntity
@@ -79,6 +87,7 @@ import com.example.ui.AppTab
 import com.example.ui.MoneyUiState
 import com.example.ui.MoneyViewModel
 import com.example.ui.screens.ActivityScreen
+import com.example.ui.screens.AiAssistantScreen
 import com.example.ui.screens.InsightsScreen
 import com.example.ui.screens.OverviewScreen
 import com.example.ui.screens.WalletsScreen
@@ -87,6 +96,7 @@ import com.example.ui.sheets.AddEditBudgetSheet
 import com.example.ui.sheets.AddEditKenyanNumberSheet
 import com.example.ui.sheets.AddEditTransactionSheet
 import com.example.ui.sheets.CurrencyPickerSheet
+import com.example.ui.sheets.MessageImportSheet
 import com.example.ui.theme.BlueVaultTheme
 import com.example.ui.theme.DeepCobaltContainer
 import com.example.ui.theme.DeepCyanContainer
@@ -98,17 +108,40 @@ import com.example.ui.theme.MidnightSurface
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SteelBlueText
 import com.example.util.MoneyFormatter
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var sharedTextState = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
+        extractSharedText(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         setContent {
             BlueVaultTheme {
-                BlueVaultApp()
+                BlueVaultApp(
+                    sharedIncomingText = sharedTextState.value,
+                    onConsumeSharedText = { sharedTextState.value = null },
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractSharedText(intent)
+    }
+
+    private fun extractSharedText(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val shared = intent.getStringExtra(Intent.EXTRA_TEXT)
+            if (!shared.isNullOrBlank()) {
+                sharedTextState.value = shared
             }
         }
     }
@@ -128,16 +161,30 @@ private sealed interface ActiveSheet {
     ) : ActiveSheet
 
     data object CurrencyPicker : ActiveSheet
+    data class MessageImport(val initialMessage: String = "") : ActiveSheet
 }
 
 @Composable
 fun BlueVaultApp(
     viewModel: MoneyViewModel = viewModel(factory = MoneyViewModel.Factory),
+    aiViewModel: AiAssistantViewModel = viewModel(),
+    sharedIncomingText: String? = null,
+    onConsumeSharedText: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val aiState by aiViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
     var currentTab by remember { mutableStateOf(AppTab.OVERVIEW) }
     var activeSheet by remember { mutableStateOf<ActiveSheet?>(null) }
+
+    LaunchedEffect(sharedIncomingText) {
+        if (!sharedIncomingText.isNullOrBlank()) {
+            activeSheet = ActiveSheet.MessageImport(initialMessage = sharedIncomingText)
+            onConsumeSharedText()
+        }
+    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -183,6 +230,7 @@ fun BlueVaultApp(
                 modifier = Modifier.weight(1f),
                 containerColor = ObsidianVoid,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 topBar = {
                     BlueVaultTopBar(
                         currencyCode = state.currency.code,
@@ -230,22 +278,24 @@ fun BlueVaultApp(
                     }
                 },
                 floatingActionButton = {
-                    FloatingActionButton(
-                        onClick = {
-                            activeSheet = ActiveSheet.Transaction(
-                                initialType = TransactionType.EXPENSE,
-                                existing = null,
+                    if (currentTab != AppTab.AI) {
+                        FloatingActionButton(
+                            onClick = {
+                                activeSheet = ActiveSheet.Transaction(
+                                    initialType = TransactionType.EXPENSE,
+                                    existing = null,
+                                )
+                            },
+                            containerColor = ElectricCobalt,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.testTag("fab_new_transaction"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(id = R.string.action_new_transaction),
                             )
-                        },
-                        containerColor = ElectricCobalt,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.testTag("fab_new_transaction"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = stringResource(id = R.string.action_new_transaction),
-                        )
+                        }
                     }
                 },
             ) { innerPadding ->
@@ -284,6 +334,9 @@ fun BlueVaultApp(
                             onEditKenyanNumber = { slotIndex, existing ->
                                 activeSheet = ActiveSheet.KenyanNumber(slotIndex, existing)
                             },
+                            onOpenMessageImport = {
+                                activeSheet = ActiveSheet.MessageImport()
+                            },
                             modifier = contentModifier,
                         )
 
@@ -302,6 +355,18 @@ fun BlueVaultApp(
                             onAddTransaction = {
                                 activeSheet = ActiveSheet.Transaction(TransactionType.EXPENSE)
                             },
+                            onNavigateBack = { currentTab = AppTab.OVERVIEW },
+                            modifier = contentModifier,
+                        )
+
+                        AppTab.AI -> AiAssistantScreen(
+                            ledgerState = state,
+                            aiState = aiState,
+                            onSendMessage = { prompt ->
+                                aiViewModel.sendMessage(prompt, state)
+                            },
+                            onClearConversation = aiViewModel::clearConversation,
+                            onDismissError = aiViewModel::dismissError,
                             onNavigateBack = { currentTab = AppTab.OVERVIEW },
                             modifier = contentModifier,
                         )
@@ -330,6 +395,9 @@ fun BlueVaultApp(
                             onToggleHideBalances = viewModel::toggleHideBalances,
                             onTogglePublicLedger = viewModel::togglePublicLedger,
                             onSharePublicSummary = { sharePublicLedgerSummary(context, state) },
+                            onOpenMessageImport = {
+                                activeSheet = ActiveSheet.MessageImport()
+                            },
                             onResetAllData = viewModel::resetAllData,
                             onNavigateBack = { currentTab = AppTab.OVERVIEW },
                             modifier = contentModifier,
@@ -424,6 +492,33 @@ fun BlueVaultApp(
                 selectedCurrency = state.currency,
                 onSelect = { option ->
                     viewModel.setCurrency(option)
+                    activeSheet = null
+                },
+                onDismiss = { activeSheet = null },
+            )
+        }
+
+        is ActiveSheet.MessageImport -> {
+            MessageImportSheet(
+                initialMessage = sheet.initialMessage,
+                accounts = state.accounts,
+                currency = state.currency,
+                autoUpdateEnabled = state.autoUpdateFromMessages,
+                autoImportAccountId = state.autoImportAccountId,
+                existingReferenceCodes = state.existingReferenceCodes,
+                onToggleAutoUpdate = viewModel::setAutoUpdateFromMessages,
+                onSelectAutoImportAccount = viewModel::setAutoImportAccountId,
+                onImportMessages = { items, targetAccountId ->
+                    viewModel.importParsedMessages(items, targetAccountId) { count ->
+                        coroutineScope.launch {
+                            val msg = if (count > 0) {
+                                "Imported $count transaction${if (count == 1) "" else "s"} from messages"
+                            } else {
+                                "All detected messages were already logged"
+                            }
+                            snackbarHostState.showSnackbar(msg)
+                        }
+                    }
                     activeSheet = null
                 },
                 onDismiss = { activeSheet = null },
@@ -557,6 +652,7 @@ private fun BlueVaultTopBar(
 private fun tabLabel(tab: AppTab): String = when (tab) {
     AppTab.OVERVIEW -> stringResource(id = R.string.nav_overview)
     AppTab.ACTIVITY -> stringResource(id = R.string.nav_activity)
+    AppTab.AI -> stringResource(id = R.string.nav_ai)
     AppTab.INSIGHTS -> stringResource(id = R.string.nav_insights)
     AppTab.WALLETS -> stringResource(id = R.string.nav_wallets)
 }
@@ -564,6 +660,7 @@ private fun tabLabel(tab: AppTab): String = when (tab) {
 private fun tabIcon(tab: AppTab, selected: Boolean) = when (tab) {
     AppTab.OVERVIEW -> if (selected) Icons.Rounded.Dashboard else Icons.Outlined.Dashboard
     AppTab.ACTIVITY -> if (selected) Icons.Rounded.ReceiptLong else Icons.Outlined.ReceiptLong
+    AppTab.AI -> if (selected) Icons.Rounded.AutoAwesome else Icons.Outlined.AutoAwesome
     AppTab.INSIGHTS -> if (selected) Icons.Rounded.Insights else Icons.Outlined.Insights
     AppTab.WALLETS -> if (selected) Icons.Rounded.AccountBalanceWallet else Icons.Outlined.AccountBalanceWallet
 }

@@ -83,6 +83,7 @@ data class AccountEntity(
         Index("accountId"),
         Index("targetAccountId"),
         Index("timestampMillis"),
+        Index("referenceCode"),
     ],
 )
 data class TransactionEntity(
@@ -95,6 +96,7 @@ data class TransactionEntity(
     val targetAccountId: Long? = null,
     val note: String = "",
     val phoneNumber: String = "",
+    val referenceCode: String = "",
     val timestampMillis: Long = System.currentTimeMillis(),
 )
 
